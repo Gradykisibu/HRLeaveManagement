@@ -1,0 +1,66 @@
+services:
+  #PostgreSql database service
+  postgres:
+    # Download and Use the official PostgreSql 17 image based on the Alpine Linux
+    image: postgres:17-alpine
+
+    # Database container name for easier identification
+    container_name: hr-leave-postgres
+
+    # Automatically restart the container unless it is manually stopped
+    restart: unless-stopped
+
+    # Database credentials and initial database configuration
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER} #Database admin username
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD} #Database admin password
+      POSTGRES_DB: ${POSTGRES_DB} #Database created on first initialization
+
+    # Expose PostgreSql to the host machine
+    ports:
+      - "5432:5432" #Host port: Container port
+
+    volumes:
+      # Persist database across container restarts and recreations
+      - postgres_data:/var/lib/postgresql/data
+
+      # Scripts execute automatically when the database is initialized for the first time
+      # Execute script file that is in the docker/postgres/init folder
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+
+    # Check whether PostgreSql is ready to accept database connections
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}
+      interval: 10s # Run the health check every 10 seconds
+      timeout: 5s # Allow up to 5 seconds for each health check
+      retries: 5 # Mark the container as unhealthy after 5 consecutive failures
+
+  # Name Docker volume for persistent PostgreSql data storage
+  #NodeJs API Service
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: hr-leave-api
+    restart: unless-stopped
+
+    ports:
+      - "3000:3000"
+
+    env_file:
+      - .env
+
+    volumes:
+      - .:/app
+      - /app/node_modules
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+

@@ -1,0 +1,244 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// 1. Primary key id: Every employee needs a unique identifier. We use UUIDs rather than sequential integers.
+// 2. Unique constraints: Two employees cannot share the same employee number or email address.
+// 3. Default values (EmployeeStatus): New employees are automatically assigned an ACTIVE status unless another value is provided.
+// 4. Field mapping: Our TypeScript code uses camelCase, while the database uses snake_case.
+// 5. Table mapping: This makes the PostgreSQL table name employees, rather than Employee.
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+// represents the complete lifecycle of a request.
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// records the reviewer's actual decision. [Management, HR]
+enum LeaveApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
+model Employee {
+  // Primary key: uniquely identifies each employee.
+  id String @id @default(uuid()) @db.Uuid
+
+  // Unique employee number.
+  // @map connects the Prisma field to the database column name.
+  employeeNumber String @unique @map("employee_number")
+
+  firstName String @map("first_name")
+  lastName  String @map("last_name")
+
+  // Each employee must have a unique email address.
+  email String @unique
+
+  department String
+  jobTitle   String @map("job_title")
+
+  // Defaults to ACTIVE when a new employee is created.
+  status EmployeeStatus @default(ACTIVE)
+
+  // Automatically records when the employee is created.
+  createdAt DateTime @default(now()) @map("create_at")
+
+  // Automatically updates whenever the employee record changes.
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // RELATIONSHIPS
+
+  // One employee can have multiple leave balances.
+  leaveBalances LeaveBalance[]
+
+  // One employee can submit multiple leave requests.
+  leaveRequests LeaveRequest[]
+
+  // One employee can review multiple leave requests.
+  reviewedLeaveApprovals LeaveApproval[] @relation("LeaveReviewer")
+
+  // Maps this model to the employees table in the database.
+  @@map("employees")
+}
+
+model LeaveType {
+  // Unique identifier for each leave type.
+  id String @id @default(uuid()) @db.Uuid
+
+  // Unique code used to identify a leave category.
+  // Example: ANNUAL, SICK, MATERNITY etc.
+  code String @unique
+
+  // Human-readable leave name.
+  name String
+
+  // Optional explanation of the leave type.
+  description String?
+
+  // Default number of leave days allocated.
+  // Decimal allows values such as 15.50 days.
+  // @db.Decimal tells our sql that the numbers should be max:6 numbers on left and max:2 numbers on right
+  defaultDays Decimal @default(0) @map("default_days") @db.Decimal(6, 2)
+
+  // Determines whether this leave type is paid.
+  isPaid Boolean @default(true) @map("is_paid")
+
+  // Determines whether employees can currently request this leave type.
+  isActive Boolean @default(true) @map("is_active")
+
+  // RELATIONSHIPS
+
+  // A leave type can be associated with many leave requests.
+  leaveRequests LeaveRequest[]
+
+  // A leave type can have many employee leave balances.
+  leaveBalances LeaveBalance[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("leave_types")
+}
+
+model LeaveBalance {
+  // Unique identifier for this leave balance record.
+  id String @id @default(uuid()) @db.Uuid
+
+  // Foreign key referencing the employee.
+  employeeId String @map("employee_id") @db.Uuid
+
+  // Foreign key referencing the leave category.
+  leaveTypeId String @map("leave_type_id") @db.Uuid
+
+  // The year this leave balance belongs to.
+  year Int
+
+  // Total leave days allocated to the employee.
+  entitledDays Decimal @default(0) @map("entitled_days") @db.Decimal(6, 2)
+
+  // Total leave days already used by the employee.
+  usedDays Decimal @default(0) @map("used_days") @db.Decimal(6, 2)
+
+  // RELATIONSHIPS
+
+  // Connects this balance to an employee.
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  // Connects this balance to a leave type.
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Prevents duplicate balances for the same employee,
+  // leave type and year.
+  @@unique([employeeId, leaveTypeId, year])
+  @@map("leave_balances")
+}
+
+model LeaveRequest {
+  // Unique identifier for the leave request.
+  id String @id @default(uuid()) @db.Uuid
+
+  // Employee submitting the request.
+  employeeId String @map("employee_id") @db.Uuid
+
+  // Type of leave being requested.
+  leaveTypeId String @map("leave_type_id") @db.Uuid
+
+  // Start date of the requested leave.
+  // @db.Date stores the date without a time component.
+  startDate DateTime @map("start_date") @db.Date
+
+  // End date of the requested leave.
+  endDate DateTime @map("end_date") @db.Date
+
+  // Total number of leave days requested.
+  totalDays Decimal @map("total_days") @db.Decimal(6, 2)
+
+  // Optional reason provided by the employee.
+  reason String?
+
+  // Tracks the lifecycle of the request.
+  // Every new request starts as PENDING.
+  status LeaveRequestStatus @default(PENDING)
+
+  // RELATIONSHIPS
+
+  // Connects the request to the employee submitting it.
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  // Connects the request to the selected leave type.
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  // A leave request can have zero or one approval record.
+  // The ? indicates an optional one-to-one relationship.
+  approval LeaveApproval?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // INDEXES
+
+  // Helps retrieve requests belonging to a particular employee.
+  @@index([employeeId])
+  // Helps retrieve requests based on their status.
+  @@index([status])
+  // Helps query requests within a date range.
+  @@index([startDate, endDate])
+  @@map("leave_requests")
+}
+
+model LeaveApproval {
+  // Unique identifier for the approval record.
+  id String @id @default(uuid()) @db.Uuid
+
+  // Foreign key referencing the leave request.
+  // @unique ensures each request has only one approval record.
+  leaveRequestId String @unique @map("leave_request_id") @db.Uuid
+
+  // Foreign key referencing the employee who reviewed the request.
+  reviewerId String @map("reviewer_id") @db.Uuid
+
+  // Actual decision made by the reviewer.
+  decision LeaveApprovalDecision
+
+  // Optional comments explaining the decision.
+  comments String?
+
+  // Automatically records when the review happened.
+  reviewedAt DateTime @default(now()) @map("reviewed_at")
+
+  // RELATIONSHIPS
+
+  // Connects the approval to its leave request.
+  leaveRequest LeaveRequest @relation(fields: [leaveRequestId], references: [id], onDelete: Restrict)
+
+  // Connects the approval to the employee who reviewed it.
+  reviewer Employee @relation("LeaveReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Helps find approval records made by a particular reviewer.
+  @@index([reviewerId])
+  @@map("leave_approvals")
+}
