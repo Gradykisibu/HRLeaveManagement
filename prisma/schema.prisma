@@ -33,6 +33,14 @@ enum LeaveRequestStatus {
   CANCELLED
 }
 
+// Enum to represent employee Roles
+enum EmployeeRole {
+  EMPLOYEE
+  MANAGER
+  HR
+  ADMIN
+}
+
 // records the reviewer's actual decision. [Management, HR]
 enum LeaveApprovalDecision {
   APPROVED
@@ -53,11 +61,20 @@ model Employee {
   // Each employee must have a unique email address.
   email String @unique
 
+  // Store hashed passwords only, not plain passwords
+  password String?
+
+  // Newly provisioned accounts must change their password
+  mustChangePassword Boolean @default(true) @map("must_change_password")
+
   department String
   jobTitle   String @map("job_title")
 
   // Defaults to ACTIVE when a new employee is created.
   status EmployeeStatus @default(ACTIVE)
+
+  // DEFAULTS To EMPLOYEE When a new employee is created,
+  role EmployeeRole @default(EMPLOYEE)
 
   // Automatically records when the employee is created.
   createdAt DateTime @default(now()) @map("create_at")
@@ -133,6 +150,8 @@ model LeaveBalance {
   year Int
 
   // Total leave days allocated to the employee.
+  // 6 = Maximum total number of digits
+  // 2 = Number of digits after a decimal point e.g 1000.20
   entitledDays Decimal @default(0) @map("entitled_days") @db.Decimal(6, 2)
 
   // Total leave days already used by the employee.
@@ -152,6 +171,8 @@ model LeaveBalance {
   // Prevents duplicate balances for the same employee,
   // leave type and year.
   @@unique([employeeId, leaveTypeId, year])
+
+  //Rename database table
   @@map("leave_balances")
 }
 
