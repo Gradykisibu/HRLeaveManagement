@@ -110,6 +110,7 @@ Fields:
 ## First migration
 
 Command:
+Enter the container first and always validate your model before migrating: docker compose exec api 
 -- npx prisma validate:
 What it does: Performs a syntax and structural check on your prisma/schema.prisma file without touching your database or generating code. It verifies that your models, relations, field types, and attributes are correctly written and valid.
 
@@ -123,3 +124,17 @@ Creates the employees table and EmployeeStatus enum.
 
 Prisma also maintains the _prisma_migrations table
 to track applied database migrations.
+
+
+TEST:
+docker compose exec api npx prisma migrate dev --name add_employee_authentication --create-only
+
+--create-only :
+It generates the migration SQL file without applying it to PostgreSQL. This gives us an opportunity to inspect exactly what Prisma intends to change before touching your database.
+
+once confirmed that the SQL is looking well then:
+# Creates a migration from schema changes, applies it to the dev database, and updates the Prisma Client
+docker compose exec api npx prisma migrate dev
+
+# Regenerates the Prisma Client types/methods to match the current schema (without touching the database)
+docker compose exec api npx prisma generate

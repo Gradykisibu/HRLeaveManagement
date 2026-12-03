@@ -32,9 +32,11 @@ export class LeaveRequestRepository {
     }
 
     // Retrieve one leave request by ID
-    async findLeaveRequestByIdRepository(id: string){
+    async findLeaveRequestByIdRepository(
+        id: string
+    ) {
         return prisma.leaveRequest.findUnique({
-            where:{id},
+            where: { id },
             include: {
                 employee: true,
                 leaveType: true,
@@ -43,8 +45,33 @@ export class LeaveRequestRepository {
         })
     }
 
+
+    // Find an overlapping Leave request
+    async findOverlappingRequest(
+        employeeId: string,
+        startDate: Date,
+        endDate: Date
+    ) {
+
+        return prisma.leaveRequest.findFirst({
+            where:{
+                employeeId,
+                status:{
+                    in: ["PENDING", "APPROVED"]
+                },
+                startDate:{
+                    lte: endDate
+                },
+                endDate:{
+                    gte: startDate
+                }
+            },
+            
+        })
+    }
+
     // Create a leave request
-    async createLeaveRequestRepository(data: Prisma.LeaveRequestCreateInput){
+    async createLeaveRequestRepository(data: Prisma.LeaveRequestCreateInput) {
         return await prisma.leaveRequest.create({
             data,
             include: {

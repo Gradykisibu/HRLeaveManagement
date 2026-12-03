@@ -1,7 +1,7 @@
 import { prisma } from "../../infrastructure/database/prisma/prisma-client.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 
-export class LeaveBalanceRepository {
+class LeaveBalanceRepository {
 
     // Retrieve all leave Balances
     async findAll(){
